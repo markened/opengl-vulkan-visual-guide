@@ -1,6 +1,10 @@
-# OpenGL / Vulkan — A Visual Field Guide
+# OpenGL / Vulkan — Visual and Native Field Guide
 
 A small, interactive 2D/3D guide to the major differences between OpenGL and Vulkan. It explains how the APIs organize a frame, compares 18 practical topics, and offers a short decision guide.
+
+## Native application on this branch
+
+The [`native/`](native/) project uses actual OpenGL and Vulkan APIs to draw the same 2D triangle and rotating 3D cube in local windows. See the [native build and run guide](native/README.md). The browser guide below remains available for the broader API comparison.
 
 ## Run locally
 
