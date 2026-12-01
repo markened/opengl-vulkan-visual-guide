@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="An interactive visual guide to OpenGL and Vulkan: rendering workflow, API tradeoffs, and practical choices.">
+  <title>OpenGL / Vulkan — A Visual Field Guide</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="OpenGL Vulkan visual guide home"><span class="brand-mark">◈</span><span>GRAPHICS / FIELD GUIDE</span></a>
+    <nav aria-label="Main navigation"><a href="#explore">Explore</a><a href="#compare">Compare</a><a href="#choose">Choose</a><a class="nav-source" href="https://github.com/markened/opengl-vulkan-visual-guide">Source code <span aria-hidden="true">↗</span></a></nav>
+  </header>
+  <main id="main">
+    <section class="hero section-wrap" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="live-dot"></span> INTERACTIVE GRAPHICS GUIDE</p>
+        <h1>Two paths to<br><em>the same pixel.</em></h1>
+        <p class="hero-lede">OpenGL and Vulkan both draw with the GPU. The difference is how much control you take over the journey from data to display.</p>
+        <div class="hero-actions"><a class="button primary" href="#explore">Explore the pipeline</a><a class="button secondary" href="#compare">See all differences</a></div>
+        <p class="hero-footnote">A conceptual 2D / 3D visualization · No native Vulkan runtime required</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="art-grid"></div><div class="art-cube"><span class="face front"></span><span class="face back"></span><span class="face left"></span><span class="face right"></span><span class="face top"></span><span class="face bottom"></span></div>
+        <div class="art-tag tag-gl">OpenGL <span>driver managed</span></div><div class="art-tag tag-vk">Vulkan <span>app managed</span></div>
+      </div>
+    </section>
+
+    <section class="quick-take section-wrap" aria-label="At a glance">
+      <div><span class="quick-icon gl">GL</span><h2>OpenGL</h2><p>Stateful, high level API. The driver handles much of the work for you.</p></div>
+      <div class="quick-divider" aria-hidden="true">VS</div>
+      <div><span class="quick-icon vk">VK</span><h2>Vulkan</h2><p>Explicit, low level API. Your application controls resources and execution.</p></div>
+    </section>
+
+    <section class="explore section-wrap" id="explore">
+      <div class="section-heading"><div><p class="eyebrow">01 / INTERACTIVE MODEL</p><h2>Follow a frame.</h2><p>Switch between a flat shape and a rotating object. Select a stage to see who is responsible for what.</p></div><span class="heading-side">ONE SCENE · TWO WAYS TO ORGANIZE THE WORK</span></div>
+      <div class="lab">
+        <div class="lab-toolbar"><div class="segmented" role="group" aria-label="Scene dimension"><button type="button" class="active" data-mode="2d" aria-pressed="true">2D scene</button><button type="button" data-mode="3d" aria-pressed="false">3D scene</button></div><label class="speed-control" for="speed">Rotation <input id="speed" type="range" min="0" max="100" value="35"><output id="speed-value" for="speed">35%</output></label></div>
+        <div class="viewport-row">
+          <article class="viewport-card opengl"><div class="viewport-title"><div><span class="api-dot"></span><h3>OpenGL</h3></div><span class="api-caption">IMPLICIT CONTROL</span></div><canvas id="gl-canvas" width="540" height="350" role="img" aria-label="Conceptual OpenGL scene visualization"></canvas><div class="viewport-note" id="gl-scene-note">Set state, then draw.</div></article>
+          <article class="viewport-card vulkan"><div class="viewport-title"><div><span class="api-dot"></span><h3>Vulkan</h3></div><span class="api-caption">EXPLICIT CONTROL</span></div><canvas id="vk-canvas" width="540" height="350" role="img" aria-label="Conceptual Vulkan scene visualization"></canvas><div class="viewport-note" id="vk-scene-note">Record work, then submit it.</div></article>
+        </div>
+        <div class="stage-selector" role="group" aria-label="Rendering pipeline stages"><button type="button" class="selected" data-stage="setup" aria-pressed="true"><span>01</span> Setup</button><button type="button" data-stage="resources" aria-pressed="false"><span>02</span> Resources</button><button type="button" data-stage="pipeline" aria-pressed="false"><span>03</span> Pipeline</button><button type="button" data-stage="commands" aria-pressed="false"><span>04</span> Commands</button><button type="button" data-stage="present" aria-pressed="false"><span>05</span> Present</button></div>
+        <div class="stage-detail" aria-live="polite"><div><p class="detail-label">OPENGL / DRIVER LED</p><h3 id="gl-stage-title"></h3><p id="gl-stage-copy"></p></div><div><p class="detail-label">VULKAN / APPLICATION LED</p><h3 id="vk-stage-title"></h3><p id="vk-stage-copy"></p></div></div>
+      </div>
+      <p class="model-disclaimer">The canvas is an educational illustration drawn by browser Canvas 2D. It does not execute OpenGL or Vulkan and does not compare their performance.</p>
+    </section>
+
+    <section class="comparison section-wrap" id="compare">
+      <div class="section-heading"><div><p class="eyebrow">02 / SIDE BY SIDE</p><h2>The differences that matter.</h2><p>Explore the API design, daily workflow, and practical constraints.</p></div><span class="heading-side">18 COMPARISON POINTS</span></div>
+      <div class="filter-row" role="group" aria-label="Filter comparison categories"><button type="button" class="active" data-filter="all" aria-pressed="true">All topics</button><button type="button" data-filter="workflow" aria-pressed="false">Workflow</button><button type="button" data-filter="control" aria-pressed="false">Control</button><button type="button" data-filter="ecosystem" aria-pressed="false">Ecosystem</button></div>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Topic</th><th scope="col">OpenGL</th><th scope="col">Vulkan</th></tr></thead><tbody id="comparison-body"></tbody></table></div>
+      <p class="table-note">Details vary by API version, extension, hardware, driver, and platform. “Lower overhead” is an architectural opportunity, not a guaranteed frame rate gain.</p>
+    </section>
+
+    <section class="code-section section-wrap" id="code">
+      <div class="section-heading"><div><p class="eyebrow">03 / MENTAL MODEL</p><h2>A draw call, in spirit.</h2><p>These simplified sketches show the shape of each workflow. They omit setup, checks, and cleanup.</p></div></div>
+      <div class="code-grid"><div class="code-card"><div class="code-head"><span class="api-dot gl-dot"></span> OpenGL <span>PSEUDOCODE</span></div><pre><code><span class="comment">// Driver tracks current state</span>
+glUseProgram(program);
+glBindVertexArray(mesh);
+glBindTexture(GL_TEXTURE_2D, texture);
+glDrawArrays(GL_TRIANGLES, 0, 3);</code></pre></div><div class="code-card"><div class="code-head"><span class="api-dot vk-dot"></span> Vulkan <span>PSEUDOCODE</span></div><pre><code><span class="comment">// App records explicit work</span>
+vkCmdBindPipeline(cmd, pipeline);
+vkCmdBindDescriptorSets(cmd, descriptors);
+vkCmdBindVertexBuffers(cmd, mesh);
+vkCmdDraw(cmd, 3, 1, 0, 0);
+vkQueueSubmit(queue, cmd, fence);</code></pre></div></div>
+    </section>
+
+    <section class="choose section-wrap" id="choose"><div class="section-heading"><div><p class="eyebrow">04 / DECISION GUIDE</p><h2>Which one should you pick?</h2></div></div><div class="choice-grid"><article class="choice-card"><span class="choice-number">01 / START SIMPLE</span><h3>Choose OpenGL if…</h3><ul><li>You are learning graphics concepts or prototyping.</li><li>You want less setup and a smaller codebase.</li><li>Your target platforms have a suitable OpenGL implementation.</li><li>Driver managed state fits your workload.</li></ul></article><article class="choice-card"><span class="choice-number">02 / TAKE CONTROL</span><h3>Choose Vulkan if…</h3><ul><li>You need explicit scheduling, memory, and synchronization.</li><li>You can invest in an engine style architecture and tooling.</li><li>You need predictable CPU side work at scale.</li><li>Your target devices and team support Vulkan.</li></ul></article></div><p class="choice-caveat">For a browser project, use WebGL or WebGPU instead. Browser JavaScript cannot directly call native OpenGL or Vulkan. For Apple platforms, check Metal support and portability layers before committing to either path.</p></section>
+
+    <section class="references section-wrap" id="references"><p class="eyebrow">FURTHER READING</p><h2>Go to the source.</h2><div class="reference-links"><a href="https://www.khronos.org/opengl/" target="_blank" rel="noopener noreferrer">Khronos OpenGL <span aria-hidden="true">↗</span></a><a href="https://www.vulkan.org/learn" target="_blank" rel="noopener noreferrer">Vulkan learning resources <span aria-hidden="true">↗</span></a><a href="https://docs.vulkan.org/tutorial/latest/" target="_blank" rel="noopener noreferrer">Vulkan tutorial <span aria-hidden="true">↗</span></a><a href="https://registry.khronos.org/OpenGL/index_gl.php" target="_blank" rel="noopener noreferrer">OpenGL registry <span aria-hidden="true">↗</span></a></div></section>
+  </main>
+  <footer><div class="section-wrap footer-inner"><span>◈ GRAPHICS / FIELD GUIDE</span><span>Made to make the tradeoffs visible.</span><a href="#top">Back to top ↑</a></div></footer>
+</body>
+</html>
