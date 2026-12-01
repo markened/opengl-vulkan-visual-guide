@@ -11,6 +11,8 @@ find_package(GLEW REQUIRED)
 find_package(glfw3 3.3 REQUIRED)
 find_program(GLSLANG_VALIDATOR glslangValidator REQUIRED)
 
+# Vulkan consumes SPIR-V, so compile its GLSL shaders as part of every build.
+# OpenGL compiles its GLSL source at runtime in opengl.cpp.
 set(SHADER_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${SHADER_OUTPUT_DIR}")
 foreach(STAGE vert frag)

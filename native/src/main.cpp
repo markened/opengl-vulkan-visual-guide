@@ -8,6 +8,7 @@
 int main(int argc, char** argv) {
     SceneState state;
     state.apiName = "OpenGL";
+    // Both backends accept the same command-line options and keyboard controls.
     for (int i=1; i<argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--api" && i+1 < argc) {
@@ -31,6 +32,7 @@ int main(int argc, char** argv) {
         } else { std::cerr << "Unknown or incomplete option: " << arg << "\n"; return 2; }
     }
     glfwSetErrorCallback([](int code,const char* message) { std::cerr << "GLFW " << code << ": " << message << '\n'; });
+    // GLFW supplies the native window. Each backend chooses its own graphics API.
     if (!glfwInit()) { std::cerr << "Could not initialize GLFW. A local graphical session is required.\n"; return 1; }
     try {
         const int result = state.apiName == "Vulkan" ? runVulkan(state) : runOpenGL(state);

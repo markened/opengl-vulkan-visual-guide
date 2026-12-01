@@ -9,6 +9,7 @@
 
 namespace {
 GLuint compileShader(GLenum type, const char* source) {
+    // OpenGL accepts GLSL source strings and the driver compiles them at runtime.
     GLuint shader = glCreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
     glCompileShader(shader);
@@ -24,6 +25,7 @@ GLuint compileShader(GLenum type, const char* source) {
     return shader;
 }
 GLuint makeProgram() {
+    // A linked program pairs the vertex and fragment stages for later draw calls.
     static constexpr auto vertexSource = R"(
         #version 330 core
         layout(location=0) in vec3 inPosition;
@@ -56,6 +58,7 @@ GLuint makeProgram() {
 }
 
 int runOpenGL(SceneState state) {
+    // Unlike Vulkan's surface, this GLFW window owns a current OpenGL context.
     glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -73,6 +76,7 @@ int runOpenGL(SceneState state) {
     updateTitle(window, state);
 
     glewExperimental = GL_TRUE;
+    // GLEW loads the modern OpenGL entry points from the active context.
     const GLenum glewResult = glewInit();
     if (glewResult != GLEW_OK) {
         const std::string error = reinterpret_cast<const char*>(glewGetErrorString(glewResult));
@@ -83,6 +87,8 @@ int runOpenGL(SceneState state) {
     std::cout << "OpenGL renderer: " << glGetString(GL_RENDERER) << "\n";
     const GLuint program = makeProgram();
     GLuint vao = 0, vbo = 0, ebo = 0;
+    // The vertex array remembers attribute and index-buffer bindings. Later draws
+    // use whichever program, vertex array and other state are currently bound.
     glGenVertexArrays(1, &vao); glGenBuffers(1, &vbo); glGenBuffers(1, &ebo);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
@@ -103,12 +109,15 @@ int runOpenGL(SceneState state) {
             glViewport(0,0,width,height);
             glClearColor(0.035f,0.065f,0.12f,1.0f);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            // Change mutable context state, then issue a draw using that state.
+            // This is the main workflow contrast with Vulkan's recorded commands.
             glUseProgram(program);
             const Mat4 mvp=sceneMvp(state.is3d,false,static_cast<float>(width)/height,state.angle);
             glUniformMatrix4fv(mvpLocation,1,GL_FALSE,mvp.m);
             glBindVertexArray(vao);
             if (state.is3d) glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(cubeIndices.size()), GL_UNSIGNED_SHORT, nullptr);
             else glDrawArrays(GL_TRIANGLES,0,3);
+            // GLFW requests presentation of the drawn back buffer.
             glfwSwapBuffers(window);
             tick(window,state);
         } else glfwWaitEvents();

@@ -27,11 +27,15 @@ struct SwapSupport {
     std::vector<VkPresentModeKHR> modes;
 };
 
+// Vulkan objects have explicit lifetimes. This class owns long-lived objects
+// and tears them down when the app exits or setup throws an exception.
 class VulkanApp {
 public:
     explicit VulkanApp(SceneState state) : state_(std::move(state)) {}
     ~VulkanApp() { cleanup(); }
     void run() {
+        // Dependency order: a surface needs an instance, a swapchain needs a
+        // device and surface, and framebuffers need the render pass and views.
         createWindow(); createInstance(); createSurface(); chooseDevice(); createDevice();
         createSwapchainObjects(); createGeometry(); createCommands(); createSync();
         std::cout << "Vulkan controls: 1=2D, 2=3D, Space=pause, Esc=exit\n";
@@ -43,6 +47,7 @@ public:
     }
 
 private:
+    // Two CPU frames can be prepared while the GPU is still working on one.
     static constexpr size_t maxFramesInFlight = 2;
     SceneState state_;
     GLFWwindow* window_ = nullptr;
@@ -68,11 +73,14 @@ private:
     VkCommandPool commandPool_ = VK_NULL_HANDLE;
     std::array<VkCommandBuffer,maxFramesInFlight> commands_{};
     std::array<VkSemaphore,maxFramesInFlight> imageAvailable_{};
+    // A present semaphore belongs to a swapchain image: presentation may still
+    // be waiting on it after the CPU frame's fence has signaled.
     std::vector<VkSemaphore> renderFinishedPerImage_;
     std::array<VkFence,maxFramesInFlight> inFlight_{};
     size_t currentFrame_ = 0;
 
     void createWindow() {
+        // GLFW creates only a platform window here; Vulkan owns the rendering.
         if (!glfwVulkanSupported()) throw std::runtime_error("GLFW cannot find a Vulkan loader");
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
         window_ = glfwCreateWindow(900,700,"Vulkan",nullptr,nullptr);
@@ -85,6 +93,7 @@ private:
     }
     void createInstance() {
         uint32_t extensionCount = 0;
+        // GLFW lists the instance extensions required by this window system.
         const char** extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
         if (!extensions || extensionCount == 0) throw std::runtime_error("GLFW supplied no Vulkan surface extensions");
         std::vector<const char*> enabled(extensions,extensions+extensionCount);
@@ -92,6 +101,7 @@ private:
         check(vkEnumerateInstanceExtensionProperties(nullptr,&availableCount,nullptr),"Count instance extensions");
         std::vector<VkExtensionProperties> available(availableCount);
         check(vkEnumerateInstanceExtensionProperties(nullptr,&availableCount,available.data()),"Read instance extensions");
+        // Portability enumeration exposes implementations such as MoltenVK when available.
         const bool portability=std::any_of(available.begin(),available.end(),[](const auto& p) {
             return std::strcmp(p.extensionName,VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)==0;
         });
@@ -111,6 +121,8 @@ private:
     void createSurface() { check(glfwCreateWindowSurface(instance_,window_,nullptr,&surface_),"Create window surface"); }
     QueueFamilies queueFamilies(VkPhysicalDevice device) const {
         QueueFamilies result;
+        // A graphics queue executes recorded work; a present queue displays images.
+        // Some devices provide both capabilities in one family, others do not.
         uint32_t count=0;vkGetPhysicalDeviceQueueFamilyProperties(device,&count,nullptr);
         std::vector<VkQueueFamilyProperties> props(count);
         vkGetPhysicalDeviceQueueFamilyProperties(device,&count,props.data());
@@ -148,6 +160,7 @@ private:
         std::vector<VkPhysicalDevice> devices(count);
         check(vkEnumeratePhysicalDevices(instance_,&count,devices.data()),"Read GPUs");
         for (auto device: devices) {
+            // The demo needs a device that can both draw and present to this surface.
             const auto families=queueFamilies(device);
             if (!families.complete() || !hasSwapchainExtension(device)) continue;
             const auto support=swapSupport(device);
@@ -159,6 +172,7 @@ private:
         std::cout << "Vulkan device: " << props.deviceName << '\n';
     }
     void createDevice() {
+        // Request one queue from each distinct family and enable swapchain support.
         const std::set<uint32_t> unique={*families_.graphics,*families_.present};
         std::vector<VkDeviceQueueCreateInfo> queues;
         const float priority=1.0f;
@@ -171,6 +185,7 @@ private:
         check(vkEnumerateDeviceExtensionProperties(physical_,nullptr,&extensionCount,nullptr),"Count device extensions");
         std::vector<VkExtensionProperties> available(extensionCount);
         check(vkEnumerateDeviceExtensionProperties(physical_,nullptr,&extensionCount,available.data()),"Read device extensions");
+        // A portability device advertises this subset extension and requires it.
         if (std::any_of(available.begin(),available.end(),[](const auto& p) {
             return std::strcmp(p.extensionName,"VK_KHR_portability_subset")==0;
         })) extensions.push_back("VK_KHR_portability_subset");
@@ -190,12 +205,16 @@ private:
         throw std::runtime_error("No supported depth format");
     }
     uint32_t memoryType(uint32_t supported,VkMemoryPropertyFlags required) const {
+        // Vulkan exposes memory types. An allocation must satisfy both the
+        // resource's supported-type mask and the requested access properties.
         VkPhysicalDeviceMemoryProperties memory{};vkGetPhysicalDeviceMemoryProperties(physical_,&memory);
         for (uint32_t i=0;i<memory.memoryTypeCount;++i)
             if ((supported & (1u<<i)) && (memory.memoryTypes[i].propertyFlags & required)==required) return i;
         throw std::runtime_error("No suitable Vulkan memory type");
     }
     void createSwapchainObjects() {
+        // These objects depend on the window size or swapchain format and are
+        // rebuilt together when a resize makes the old swapchain unusable.
         createSwapchain();createRenderPass();createPipeline();createDepths();createFramebuffers();
         VkSemaphoreCreateInfo info{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         for (size_t i=0;i<swapImages_.size();++i) {
@@ -206,6 +225,8 @@ private:
     }
     void createSwapchain() {
         const auto support=swapSupport(physical_);
+        // Prefer a conventional 8-bit format. FIFO presentation is guaranteed
+        // by Vulkan and avoids depending on optional display modes.
         VkSurfaceFormatKHR format=support.formats.front();
         for (const auto& candidate: support.formats)
             if (candidate.format==VK_FORMAT_B8G8R8A8_UNORM && candidate.colorSpace==VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {format=candidate;break;}
@@ -213,6 +234,7 @@ private:
         const auto& caps=support.capabilities;
         if (caps.currentExtent.width!=UINT32_MAX) extent_=caps.currentExtent;
         else {
+            // Some window systems choose the extent; others let the app clamp it.
             int width=0,height=0;glfwGetFramebufferSize(window_,&width,&height);
             extent_.width=std::clamp(static_cast<uint32_t>(width),caps.minImageExtent.width,caps.maxImageExtent.width);
             extent_.height=std::clamp(static_cast<uint32_t>(height),caps.minImageExtent.height,caps.maxImageExtent.height);
@@ -236,6 +258,8 @@ private:
         swapImages_.resize(imageCount);
         check(vkGetSwapchainImagesKHR(device_,swapchain_,&imageCount,swapImages_.data()),"Read swapchain images");
         for (VkImage image: swapImages_) {
+            // The swapchain owns images; the app creates a view to use each one
+            // as a color attachment in a framebuffer.
             VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
             view.image=image;view.viewType=VK_IMAGE_VIEW_TYPE_2D;view.format=colorFormat_;
             view.subresourceRange.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT;
@@ -246,6 +270,8 @@ private:
         }
     }
     void createRenderPass() {
+        // The render pass clears color and depth, then leaves color in the
+        // layout required by the presentation engine.
         VkAttachmentDescription color{};color.format=colorFormat_;color.samples=VK_SAMPLE_COUNT_1_BIT;
         color.loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;color.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
         color.stencilLoadOp=VK_ATTACHMENT_LOAD_OP_DONT_CARE;color.stencilStoreOp=VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -269,6 +295,7 @@ private:
         check(vkCreateRenderPass(device_,&info,nullptr,&renderPass_),"Create render pass");
     }
     std::vector<uint32_t> readShader(const std::string& filename) {
+        // Vulkan consumes SPIR-V words generated from GLSL by CMake.
         std::ifstream file(filename,std::ios::binary|std::ios::ate);
         if (!file) throw std::runtime_error("Cannot open shader: " + filename);
         const auto size=file.tellg();
@@ -286,6 +313,8 @@ private:
         return module;
     }
     void createPipeline() {
+        // Most graphics state is fixed when the Vulkan pipeline is created.
+        // Viewport and scissor remain dynamic so commands can use the current size.
         const auto vsWords=readShader(std::string(NATIVE_SHADER_DIR)+"/scene.vert.spv");
         const auto fsWords=readShader(std::string(NATIVE_SHADER_DIR)+"/scene.frag.spv");
         const VkShaderModule vs=shaderModule(vsWords),fs=shaderModule(fsWords);
@@ -317,6 +346,7 @@ private:
         VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
         dynamic.dynamicStateCount=2;dynamic.pDynamicStates=dynamics;
         VkPushConstantRange push{VK_SHADER_STAGE_VERTEX_BIT,0,sizeof(Mat4)};
+        // Push constants send the MVP matrix without a descriptor set or buffer.
         VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         layout.pushConstantRangeCount=1;layout.pPushConstantRanges=&push;
         check(vkCreatePipelineLayout(device_,&layout,nullptr,&pipelineLayout_),"Create pipeline layout");
@@ -330,6 +360,8 @@ private:
         check(result,"Create graphics pipeline");
     }
     void createDepths() {
+        // Give each swapchain image its own depth attachment so overlapping
+        // frames never write the same depth image at once.
         for (size_t i=0;i<swapViews_.size();++i) {
             depths_.emplace_back();
             auto& resource=depths_.back();
@@ -364,6 +396,8 @@ private:
         }
     }
     void buffer(VkDeviceSize size,VkBufferUsageFlags usage,const void* data,VkBuffer& handle,VkDeviceMemory& memory) {
+        // Host-visible, coherent memory keeps this small example simple. Larger
+        // renderers usually stage geometry into device-local memory instead.
         VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         info.size=size;info.usage=usage;info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         check(vkCreateBuffer(device_,&info,nullptr,&handle),"Create geometry buffer");
@@ -381,6 +415,8 @@ private:
         buffer(sizeof(cubeIndices),VK_BUFFER_USAGE_INDEX_BUFFER_BIT,cubeIndices.data(),indexBuffer_,indexMemory_);
     }
     void createCommands() {
+        // Reuse one primary command buffer per in-flight CPU frame; the pool
+        // allows each buffer to be reset after its submission finishes.
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pool.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;pool.queueFamilyIndex=*families_.graphics;
         check(vkCreateCommandPool(device_,&pool,nullptr,&commandPool_),"Create command pool");
@@ -390,6 +426,8 @@ private:
         check(vkAllocateCommandBuffers(device_,&allocation,commands_.data()),"Allocate command buffers");
     }
     void createSync() {
+        // Fences let the CPU wait before reusing a frame's command buffer.
+        // Semaphores order GPU acquisition, rendering and presentation.
         VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};fence.flags=VK_FENCE_CREATE_SIGNALED_BIT;
         for (size_t i=0;i<maxFramesInFlight;++i) {
@@ -398,6 +436,8 @@ private:
         }
     }
     void record(VkCommandBuffer command,uint32_t imageIndex) {
+        // Unlike OpenGL calls, these commands are recorded now and executed
+        // later when the command buffer is submitted to the graphics queue.
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         check(vkBeginCommandBuffer(command,&begin),"Begin command buffer");
         VkClearValue clear[2]{};
@@ -422,11 +462,14 @@ private:
         check(vkEndCommandBuffer(command),"End command buffer");
     }
     void drawFrame() {
+        // First wait until this CPU frame's previous GPU submission is done.
         check(vkWaitForFences(device_,1,&inFlight_[currentFrame_],VK_TRUE,UINT64_MAX),"Wait for frame fence");
         uint32_t imageIndex=0;
         const VkResult acquired=vkAcquireNextImageKHR(device_,swapchain_,UINT64_MAX,imageAvailable_[currentFrame_],VK_NULL_HANDLE,&imageIndex);
         if (acquired==VK_ERROR_OUT_OF_DATE_KHR) { recreateSwapchain();return; }
         if (acquired!=VK_SUCCESS && acquired!=VK_SUBOPTIMAL_KHR) check(acquired,"Acquire swapchain image");
+        // Only reset the fence after a successful acquire. Otherwise no submit
+        // would signal it, and the next frame could wait forever.
         check(vkResetFences(device_,1,&inFlight_[currentFrame_]),"Reset frame fence");
         check(vkResetCommandBuffer(commands_[currentFrame_],0),"Reset command buffer");
         record(commands_[currentFrame_],imageIndex);
@@ -435,6 +478,8 @@ private:
         submit.waitSemaphoreCount=1;submit.pWaitSemaphores=&imageAvailable_[currentFrame_];submit.pWaitDstStageMask=&waitStage;
         submit.commandBufferCount=1;submit.pCommandBuffers=&commands_[currentFrame_];
         submit.signalSemaphoreCount=1;submit.pSignalSemaphores=&renderFinishedPerImage_[imageIndex];
+        // Submission waits for the image to become available, executes the
+        // recorded commands, then signals presentation and the CPU fence.
         check(vkQueueSubmit(graphicsQueue_,1,&submit,inFlight_[currentFrame_]),"Submit frame");
         VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         present.waitSemaphoreCount=1;present.pWaitSemaphores=&renderFinishedPerImage_[imageIndex];
@@ -447,6 +492,8 @@ private:
         tick(window_,state_);
     }
     void recreateSwapchain() {
+        // A minimized window has zero extent. Wait for a nonzero size before
+        // rebuilding, and let the device finish using the old framebuffers.
         int width=0,height=0;glfwGetFramebufferSize(window_,&width,&height);
         while ((!width || !height) && !glfwWindowShouldClose(window_)) {
             glfwWaitEvents();glfwGetFramebufferSize(window_,&width,&height);
@@ -457,6 +504,7 @@ private:
     }
     void cleanupSwapchain() {
         if (!device_) return;
+        // Destroy dependents before their images, render pass and swapchain.
         for (auto semaphore:renderFinishedPerImage_) vkDestroySemaphore(device_,semaphore,nullptr);
         renderFinishedPerImage_.clear();
         for (auto framebuffer:framebuffers_) vkDestroyFramebuffer(device_,framebuffer,nullptr);
@@ -480,6 +528,8 @@ private:
     }
     void cleanup() {
         if (device_) {
+            // Explicitly wait before freeing memory and synchronization objects
+            // that submitted commands may still reference.
             vkDeviceWaitIdle(device_);
             for (size_t i=0;i<maxFramesInFlight;++i) {
                 if (imageAvailable_[i]) vkDestroySemaphore(device_,imageAvailable_[i],nullptr);
